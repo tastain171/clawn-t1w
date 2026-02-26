@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monero FCMP++ Tracker</title>
+  <style>
+    body{font-family:Inter,system-ui,Arial,sans-serif;max-width:1000px;margin:30px auto;padding:0 16px;background:#0b0f14;color:#e6edf3}
+    h1{margin:.2rem 0 0.5rem}
+    .muted{color:#9fb0c3}
+    .card{background:#121923;border:1px solid #243244;border-radius:12px;padding:14px;margin:12px 0}
+    a{color:#79c0ff}
+    .pill{display:inline-block;padding:2px 8px;border-radius:999px;background:#1f6feb33;border:1px solid #1f6feb66;font-size:12px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:8px;border-bottom:1px solid #243244;vertical-align:top}
+    .ok{color:#3fb950}
+    .warn{color:#d29922}
+    code{background:#1b2430;padding:2px 6px;border-radius:6px}
+  </style>
+</head>
+<body>
+  <h1>Monero FCMP++ Development Tracker</h1>
+  <p class="muted">Auto-tracks milestones from <code>monero-project/research-lab</code> pull requests mentioning FCMP++/FMCP++.</p>
+  <p class="muted">Last refresh: <span id="now"></span></p>
+
+  <div class="card">
+    <strong>Latest milestone</strong>
+    <div id="latest" class="muted">Loading…</div>
+  </div>
+
+  <div class="card">
+    <strong>Milestone timeline (from PR history)</strong>
+    <table>
+      <thead><tr><th>Timestamp (UTC)</th><th>PR</th><th>Status</th><th>Notes</th></tr></thead>
+      <tbody id="rows"><tr><td colspan="4" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <strong>Data source</strong>
+    <p class="muted">GitHub API search query: <code>repo:monero-project/research-lab is:pr (FCMP++ OR FMCP++)</code></p>
+    <p class="muted">If rate-limited on GitHub API, refresh later.</p>
+  </div>
+
+<script>
+const nowEl = document.getElementById('now');
+nowEl.textContent = new Date().toISOString();
+
+const q = encodeURIComponent('repo:monero-project/research-lab is:pr (FCMP++ OR FMCP++)');
+const url = `https://api.github.com/search/issues?q=${q}&sort=updated&order=desc&per_page=30`;
+
+function statusTag(pr){
+  if(pr.pull_request && pr.state === 'open') return '<span class="pill warn">open</span>';
+  if(pr.state === 'closed' && pr.pull_request?.merged_at) return '<span class="pill ok">merged</span>';
+  if(pr.state === 'closed') return '<span class="pill">closed</span>';
+  return '<span class="pill">unknown</span>';
+}
+
+async function run(){
+  const rows = document.getElementById('rows');
+  const latest = document.getElementById('latest');
+  try{
+    const r = await fetch(url);
+    if(!r.ok) throw new Error(`GitHub API ${r.status}`);
+    const data = await r.json();
+    const items = (data.items||[]).map(i => ({
+      title: i.title,
+      number: i.number,
+      url: i.html_url,
+      state: i.state,
+      created_at: i.created_at,
+      updated_at: i.updated_at,
+      closed_at: i.closed_at,
+      merged_at: i.pull_request?.merged_at || null,
+      body: (i.body||'').slice(0,220).replace(/\n+/g,' ')
+    }));
+
+    if(!items.length){
+      rows.innerHTML = '<tr><td colspan="4" class="muted">No FCMP++/FMCP++ PRs found.</td></tr>';
+      latest.textContent = 'No milestones found yet.';
+      return;
+    }
+
+    const timeline = [...items].sort((a,b)=> new Date(b.updated_at)-new Date(a.updated_at));
+    const top = timeline[0];
+    latest.innerHTML = `<a href="${top.url}" target="_blank">PR #${top.number}: ${top.title}</a><br><span class="muted">updated ${new Date(top.updated_at).toISOString()}</span>`;
+
+    rows.innerHTML = timeline.map(pr => `
+      <tr>
+        <td>${new Date(pr.updated_at).toISOString()}</td>
+        <td><a href="${pr.url}" target="_blank">#${pr.number} ${pr.title}</a></td>
+        <td>${statusTag(pr)}</td>
+        <td>${pr.body || '—'}</td>
+      </tr>`).join('');
+  }catch(e){
+    rows.innerHTML = `<tr><td colspan="4" class="muted">Error loading data: ${e.message}</td></tr>`;
+    latest.textContent = 'Unable to load right now.';
+  }
+}
+run();
+</script>
+</body>
+</html>
